@@ -1104,11 +1104,12 @@
   const verbs = (() => {
     const data = (window.VERB_DATA || []).map((row, i) => {
       const c = conjugate(row);
-      return { row, rank: i + 1, inf: c.inf, en: c.en, tags: new Set(c.tags.map((t) => t[0])), tagLabels: c.tags };
+      const ex = (window.EXAMPLES || {})["v:" + c.inf];
+      return { row, rank: i + 1, inf: c.inf, en: c.en, ex: ex && ex[0], tags: new Set(c.tags.map((t) => t[0])), tagLabels: c.tags };
     });
     const el = {
       search: $("#verbSearch"), list: $("#verbList"), count: $("#verbCount"),
-      dialog: $("#verbDialog"), inf: $("#vdInf"), en: $("#vdEn"), tags: $("#vdTags"), parts: $("#vdParts"),
+      dialog: $("#verbDialog"), inf: $("#vdInf"), en: $("#vdEn"), tags: $("#vdTags"), parts: $("#vdParts"), ex: $("#vdEx"),
       tables: $("#vdTables"), prev: $("#vdPrev"), next: $("#vdNext"), speakBtn: $("#vdSpeak"), close: $("#vdClose"),
     };
     let rankFilter = 0;
@@ -1132,6 +1133,8 @@
           <button class="w-say" data-say="${esc(v.inf)}" title="Anhören · Listen" aria-label="Anhören · Listen">🔊</button>
           <div class="v-inf"><span class="v-rank">#${v.rank}</span>${esc(v.inf)}</div>
           <div class="w-en">${esc(v.en)}</div>
+          ${v.ex ? `<div class="v-ex" data-say="${esc(v.ex[0])}" title="Beispiel anhören · Listen to the example">
+            <div class="v-ex-de">${esc(v.ex[0])}</div><div class="v-ex-en">${esc(v.ex[1])}</div></div>` : ""}
           <div class="v-tags">${v.tagLabels.map((t) => t[1].split(" ")[0]).join(" ")}</div>
         </div>`).join("") : `<div class="empty">Keine Verben gefunden. · No verbs found.</div>`;
     }
@@ -1144,6 +1147,8 @@
       el.en.textContent = `#${v.rank} · ${c.en}`;
       el.tags.innerHTML = c.tags.map((t) => `<span class="tag">${esc(t[1])}</span>`).join("");
       el.parts.innerHTML = `Stammformen · principal parts: <b>${esc(c.parts)}</b>`;
+      el.ex.innerHTML = v.ex ? `<div class="ex-de" data-say="${esc(v.ex[0])}" title="Anhören · Listen">🔊 ${esc(v.ex[0])}</div>
+        <div class="ex-en">${esc(v.ex[1])}</div>` : "";
       el.tables.innerHTML = c.tables.map((t) => `
         <div class="conj">
           <h3>${esc(t.name)} <small>· ${esc(t.en)}</small></h3>
@@ -1161,8 +1166,14 @@
     el.list.addEventListener("click", (ev) => {
       const say = ev.target.closest(".w-say");
       if (say) { speak(say.dataset.say, say.closest(".verb")); return; }
+      const ex = ev.target.closest(".v-ex");
+      if (ex) { speak(ex.dataset.say, ex, { sentence: true }); return; }
       const card = ev.target.closest(".verb");
       if (card) open(Number(card.dataset.i));
+    });
+    el.ex.addEventListener("click", (ev) => {
+      const d = ev.target.closest(".ex-de");
+      if (d) speak(d.dataset.say, d, { sentence: true });
     });
     el.tables.addEventListener("click", (ev) => {
       const tr = ev.target.closest("tr[data-say]");
@@ -1350,7 +1361,7 @@
         ex.map(([de, en, id]) => `<div class="ex">
           <div class="ex-de" data-say="${esc(de)}" title="Anhören · Listen">🔊 ${esc(de)}</div>
           <div class="ex-en">${esc(en)}</div>
-          <div class="ex-src"><a href="https://tatoeba.org/de/sentences/show/${id}" target="_blank" rel="noopener">Tatoeba #${id}</a></div>
+          ${id ? `<div class="ex-src"><a href="https://tatoeba.org/de/sentences/show/${id}" target="_blank" rel="noopener">Tatoeba #${id}</a></div>` : ""}
         </div>`).join("") + `</div>`;
     }
 

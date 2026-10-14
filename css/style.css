@@ -231,6 +231,13 @@ img.print-pic { height: 3rem; border-radius: 8px; }
 .verb .v-inf { font-size: 1.15rem; font-weight: 800; }
 .verb .v-rank { color: var(--muted); font-size: .75rem; font-weight: 700; margin-right: 6px; }
 .verb .v-tags { font-size: .8rem; margin-top: 2px; }
+.verb .v-ex { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: .85rem; cursor: pointer; }
+.verb .v-ex-de { font-style: italic; }
+.verb .v-ex-de::before { content: "🔊 "; font-style: normal; font-size: .75rem; }
+.verb .v-ex:hover .v-ex-de { text-decoration: underline dotted; }
+.verb .v-ex-en { color: var(--muted); }
+.vd-ex.ex { text-align: center; border-top: 0; margin: -8px 0 14px; }
+.vd-ex:empty { display: none; }
 .verb-dialog {
   border: 0; border-radius: var(--radius); padding: 20px; width: min(960px, calc(100vw - 32px));
   max-height: calc(100vh - 32px); box-shadow: 0 20px 60px rgba(15, 23, 42, .35); color: var(--ink);
