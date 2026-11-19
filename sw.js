@@ -1,6 +1,6 @@
 /* Service worker: keeps every app file on the device so the app starts fast and works offline.
    VERSION and FILES are written by scripts/update_version.py – run it after changing any app file. */
-const VERSION = "9d8e054d6f";
+const VERSION = "6d91f8fd03";
 const FILES = [
   "./",
   "./css/fonts.css",
@@ -30,6 +30,7 @@ const FILES = [
   "./js/data/10-grundschule.js",
   "./js/data/cases.js",
   "./js/data/examples.js",
+  "./js/data/exams.js",
   "./js/data/pictures.js",
   "./js/data/plurals.js",
   "./js/data/ranks.js",

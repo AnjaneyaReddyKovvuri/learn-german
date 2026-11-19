@@ -12,8 +12,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Anshi German">
-  <link rel="stylesheet" href="css/fonts.css?v=9d8e054d6f">
-  <link rel="stylesheet" href="css/style.css?v=9d8e054d6f">
+  <link rel="stylesheet" href="css/fonts.css?v=6d91f8fd03">
+  <link rel="stylesheet" href="css/style.css?v=6d91f8fd03">
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +41,7 @@
       <button class="tab" data-tab="verbs" role="tab">🔤 Verben <small>Verbs</small></button>
       <button class="tab" data-tab="cases" role="tab">🧩 Fälle <small>Cases</small></button>
       <button class="tab" data-tab="sentences" role="tab">✏️ Sätze <small>Sentences</small></button>
+      <button class="tab" data-tab="exam" role="tab">📝 Probe <small>Test</small></button>
       <button class="tab" data-tab="upload" role="tab">📤 Hinzufügen <small>Add words</small></button>
       <button class="tab" data-tab="progress" role="tab">📈 Fortschritt <small>Progress</small></button>
       <button class="tab" data-tab="cursive" role="tab">✍️ Schreibschrift <small>Cursive</small></button>
@@ -437,6 +438,60 @@
       <p class="muted center">Eine Lücke: Tasten <kbd>1</kbd>–<kbd>4</kbd>. Mehrere Lücken: Wörter in die Lücken ziehen oder antippen, dann <kbd>Enter</kbd>.<br><small>One gap: keys 1–4. Several gaps: drag or tap the words into the gaps, then press Enter.</small></p>
     </section>
 
+    <!-- ============ TEST (Klasse 3 / 4) ============ -->
+    <section id="tab-exam" class="panel">
+      <div class="card" id="exSetup">
+        <h2>📝 Deutsch-Probe <small class="en">German test for Klasse 3 and 4 – new questions every time</small></h2>
+        <div class="game-settings">
+          <div class="chip-row" id="exClass">
+            <button class="chip" data-k="3">Klasse 3 <small>grade 3</small></button>
+            <button class="chip" data-k="4">Klasse 4 <small>grade 4</small></button>
+          </div>
+          <label>Länge <small class="en">Length</small>
+            <select id="exLen">
+              <option value="short">kurz · short (4 je Thema)</option>
+              <option value="normal" selected>normal (6 je Thema)</option>
+              <option value="long">lang · long (8 je Thema)</option>
+            </select>
+          </label>
+        </div>
+        <h3>Themen <small class="en">Topics</small></h3>
+        <div class="btn-row" id="exPresets">
+          <button class="btn" data-preset="mix">🎲 Gemischt · Mixed</button>
+          <button class="btn" data-preset="g">📐 Grammatik · Grammar</button>
+          <button class="btn" data-preset="r">✏️ Rechtschreibung · Spelling</button>
+          <button class="btn" data-preset="w">🧱 Wörter · Words</button>
+          <button class="btn" data-preset="l">📖 Lesen · Reading</button>
+          <button class="btn" data-preset="all">✅ Alle · All</button>
+          <button class="btn" data-preset="none">✖ Keine · None</button>
+        </div>
+        <div class="chip-row ex-topics" id="exTopics"></div>
+        <p class="btn-row"><button class="btn primary ex-start" id="exStart">▶ Probe starten · Start test</button></p>
+        <p class="muted">Jede Probe wird neu zusammengestellt: Aufgaben der letzten Proben kommen erst später wieder. Nach dem Abgeben gibt es Punkte und eine Note (1–6). · Every test is put together anew; questions from recent tests come back only later. After handing in you get points and a grade (1–6).</p>
+        <div id="exHistory"></div>
+      </div>
+
+      <div id="exPaper" hidden>
+        <div class="card ex-head">
+          <div id="exHead"></div>
+          <div class="btn-row">
+            <button class="btn" id="exPrint">🖨 Drucken · Print</button>
+            <button class="btn danger" id="exQuit">✖ Abbrechen · Stop</button>
+          </div>
+        </div>
+        <div id="exTasks"></div>
+        <div class="card ex-foot" id="exFoot">
+          <button class="btn primary ex-start" id="exSubmit">✔ Abgeben · Hand in</button>
+          <span class="muted">Erst alles noch einmal durchlesen! · Check everything once more first!</span>
+        </div>
+        <div class="card ex-result" id="exResult" hidden></div>
+        <div class="ex-keys" id="exKeys" title="Buchstaben einfügen · Insert letters">
+          <button type="button" data-key="ä">ä</button><button type="button" data-key="ö">ö</button><button type="button" data-key="ü">ü</button><button type="button" data-key="ß">ß</button>
+          <button type="button" data-key="Ä">Ä</button><button type="button" data-key="Ö">Ö</button><button type="button" data-key="Ü">Ü</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ PROGRESS ============ -->
     <section id="tab-progress" class="panel">
       <div class="prog-summary" id="progSummary"></div>
@@ -599,27 +654,28 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="vendor/xlsx.full.min.js?v=9d8e054d6f"></script>
-  <script src="vendor/hyph-de-1996.js?v=9d8e054d6f"></script>
-  <script src="js/data/01-people-body-food.js?v=9d8e054d6f"></script>
-  <script src="js/data/02-home-school-toys.js?v=9d8e054d6f"></script>
-  <script src="js/data/03-animals-nature.js?v=9d8e054d6f"></script>
-  <script src="js/data/04-city-traffic-travel-jobs.js?v=9d8e054d6f"></script>
-  <script src="js/data/05-leisure-sport-art-time.js?v=9d8e054d6f"></script>
-  <script src="js/data/06-tech-tools-money-work-language.js?v=9d8e054d6f"></script>
-  <script src="js/data/07-feelings-society-science-fantasy.js?v=9d8e054d6f"></script>
-  <script src="js/data/08-everyday-common.js?v=9d8e054d6f"></script>
-  <script src="js/data/09-extended-nouns.js?v=9d8e054d6f"></script>
-  <script src="js/data/10-grundschule.js?v=9d8e054d6f"></script>
-  <script src="js/data/plurals.js?v=9d8e054d6f"></script>
-  <script src="js/data/words.js?v=9d8e054d6f"></script>
-  <script src="js/data/examples.js?v=9d8e054d6f"></script>
-  <script src="js/data/ranks.js?v=9d8e054d6f"></script>
-  <script src="js/data/syllables.js?v=9d8e054d6f"></script>
-  <script src="js/data/pictures.js?v=9d8e054d6f"></script>
-  <script src="js/data/cases.js?v=9d8e054d6f"></script>
-  <script src="js/data/sentences.js?v=9d8e054d6f"></script>
-  <script src="js/data/verbs.js?v=9d8e054d6f"></script>
-  <script src="js/app.js?v=9d8e054d6f"></script>
+  <script src="vendor/xlsx.full.min.js?v=6d91f8fd03"></script>
+  <script src="vendor/hyph-de-1996.js?v=6d91f8fd03"></script>
+  <script src="js/data/01-people-body-food.js?v=6d91f8fd03"></script>
+  <script src="js/data/02-home-school-toys.js?v=6d91f8fd03"></script>
+  <script src="js/data/03-animals-nature.js?v=6d91f8fd03"></script>
+  <script src="js/data/04-city-traffic-travel-jobs.js?v=6d91f8fd03"></script>
+  <script src="js/data/05-leisure-sport-art-time.js?v=6d91f8fd03"></script>
+  <script src="js/data/06-tech-tools-money-work-language.js?v=6d91f8fd03"></script>
+  <script src="js/data/07-feelings-society-science-fantasy.js?v=6d91f8fd03"></script>
+  <script src="js/data/08-everyday-common.js?v=6d91f8fd03"></script>
+  <script src="js/data/09-extended-nouns.js?v=6d91f8fd03"></script>
+  <script src="js/data/10-grundschule.js?v=6d91f8fd03"></script>
+  <script src="js/data/plurals.js?v=6d91f8fd03"></script>
+  <script src="js/data/words.js?v=6d91f8fd03"></script>
+  <script src="js/data/examples.js?v=6d91f8fd03"></script>
+  <script src="js/data/ranks.js?v=6d91f8fd03"></script>
+  <script src="js/data/syllables.js?v=6d91f8fd03"></script>
+  <script src="js/data/pictures.js?v=6d91f8fd03"></script>
+  <script src="js/data/cases.js?v=6d91f8fd03"></script>
+  <script src="js/data/sentences.js?v=6d91f8fd03"></script>
+  <script src="js/data/exams.js?v=6d91f8fd03"></script>
+  <script src="js/data/verbs.js?v=6d91f8fd03"></script>
+  <script src="js/app.js?v=6d91f8fd03"></script>
 </body>
 </html>
