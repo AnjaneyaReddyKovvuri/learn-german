@@ -12,8 +12,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Anshi German">
-  <link rel="stylesheet" href="css/fonts.css?v=6d91f8fd03">
-  <link rel="stylesheet" href="css/style.css?v=6d91f8fd03">
+  <link rel="stylesheet" href="css/fonts.css?v=24274814af">
+  <link rel="stylesheet" href="css/style.css?v=24274814af">
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +41,7 @@
       <button class="tab" data-tab="verbs" role="tab">🔤 Verben <small>Verbs</small></button>
       <button class="tab" data-tab="cases" role="tab">🧩 Fälle <small>Cases</small></button>
       <button class="tab" data-tab="sentences" role="tab">✏️ Sätze <small>Sentences</small></button>
+      <button class="tab" data-tab="opposites" role="tab">↔️ Gegensätze <small>Opposites</small></button>
       <button class="tab" data-tab="exam" role="tab">📝 Probe <small>Test</small></button>
       <button class="tab" data-tab="upload" role="tab">📤 Hinzufügen <small>Add words</small></button>
       <button class="tab" data-tab="progress" role="tab">📈 Fortschritt <small>Progress</small></button>
@@ -52,6 +53,9 @@
     <!-- ============ GAME ============ -->
     <section id="tab-game" class="panel active">
       <div class="game-settings card">
+        <label>Stufe <small class="en">Level</small>
+          <select id="gameLevel"></select>
+        </label>
         <label>Kategorie <small class="en">Category</small>
           <select id="gameCategory"></select>
         </label>
@@ -114,6 +118,8 @@
           <button class="chip c-das" data-art="das">das</button>
         </div>
       </div>
+      <div class="chip-row level-row" id="levelFilter"></div>
+      <p class="muted level-hint" id="levelHint"></p>
       <div id="browseCategories" class="cat-grid"></div>
       <div id="browseList" hidden>
         <div class="list-head">
@@ -438,6 +444,55 @@
       <p class="muted center">Eine Lücke: Tasten <kbd>1</kbd>–<kbd>4</kbd>. Mehrere Lücken: Wörter in die Lücken ziehen oder antippen, dann <kbd>Enter</kbd>.<br><small>One gap: keys 1–4. Several gaps: drag or tap the words into the gaps, then press Enter.</small></p>
     </section>
 
+    <!-- ============ OPPOSITES ============ -->
+    <section id="tab-opposites" class="panel">
+      <div class="card game-settings">
+        <div class="chip-row op-modes" id="opModes">
+          <button class="chip active" data-mode="list">📋 Liste <small>list</small></button>
+          <button class="chip" data-mode="choose">🎯 Wählen <small>choose</small></button>
+          <button class="chip" data-mode="type">⌨️ Schreiben <small>type</small></button>
+          <button class="chip" data-mode="match">🧩 Paare finden <small>match</small></button>
+        </div>
+        <label>Stufe <small class="en">Level</small>
+          <select id="opLevel">
+            <option value="basis">🌱 Basis (Klasse 1–4)</option>
+            <option value="all">🌳 Alle, auch schwierige · all, also harder</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="opEnglish" checked> Englisch zeigen <small class="en">Show English</small></label>
+        <label class="check"><input type="checkbox" id="opSpeak" checked> Vorlesen <small class="en">Read aloud</small></label>
+        <div class="chip-row op-groups" id="opGroups"></div>
+      </div>
+      <div id="opListView">
+        <p class="muted">Klicke ein Paar, um es zu hören. · Click a pair to hear it. <span id="opCount"></span></p>
+        <div class="word-grid op-grid" id="opList"></div>
+      </div>
+      <div class="game-layout" id="opPlay" hidden>
+        <div class="card game-card op-card" id="opCard">
+          <div class="game-cat" id="opBadge">&nbsp;</div>
+          <div class="op-question" id="opQuestion"></div>
+          <p class="game-hint" id="opHint"></p>
+          <div class="game-feedback" id="opFeedback"></div>
+          <div class="answer-buttons cq-answers op-answers" id="opAnswers"></div>
+          <form class="op-typeform" id="opTypeForm" hidden autocomplete="off">
+            <input type="text" id="opInput" placeholder="Gegenteil schreiben · type the opposite" autocapitalize="off" spellcheck="false">
+            <button class="btn primary" type="submit">✔ Prüfen · Check</button>
+          </form>
+          <div class="op-match" id="opMatch" hidden></div>
+          <div class="game-controls">
+            <button class="btn primary" id="opNext">Weiter · Next ⏎</button>
+            <button class="btn" id="opSay">🔊 Anhören · Listen</button>
+          </div>
+        </div>
+        <div class="scoreboard">
+          <div class="score"><span id="opCorrect">0</span><small>richtig · correct</small></div>
+          <div class="score"><span id="opWrong">0</span><small>falsch · wrong</small></div>
+          <div class="score"><span id="opStreak">0</span><small>Serie · streak 🔥</small></div>
+          <div class="score"><span id="opPct" class="pct">–</span><small>Quote · accuracy</small></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ TEST (Klasse 3 / 4) ============ -->
     <section id="tab-exam" class="panel">
       <div class="card" id="exSetup">
@@ -654,28 +709,30 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="vendor/xlsx.full.min.js?v=6d91f8fd03"></script>
-  <script src="vendor/hyph-de-1996.js?v=6d91f8fd03"></script>
-  <script src="js/data/01-people-body-food.js?v=6d91f8fd03"></script>
-  <script src="js/data/02-home-school-toys.js?v=6d91f8fd03"></script>
-  <script src="js/data/03-animals-nature.js?v=6d91f8fd03"></script>
-  <script src="js/data/04-city-traffic-travel-jobs.js?v=6d91f8fd03"></script>
-  <script src="js/data/05-leisure-sport-art-time.js?v=6d91f8fd03"></script>
-  <script src="js/data/06-tech-tools-money-work-language.js?v=6d91f8fd03"></script>
-  <script src="js/data/07-feelings-society-science-fantasy.js?v=6d91f8fd03"></script>
-  <script src="js/data/08-everyday-common.js?v=6d91f8fd03"></script>
-  <script src="js/data/09-extended-nouns.js?v=6d91f8fd03"></script>
-  <script src="js/data/10-grundschule.js?v=6d91f8fd03"></script>
-  <script src="js/data/plurals.js?v=6d91f8fd03"></script>
-  <script src="js/data/words.js?v=6d91f8fd03"></script>
-  <script src="js/data/examples.js?v=6d91f8fd03"></script>
-  <script src="js/data/ranks.js?v=6d91f8fd03"></script>
-  <script src="js/data/syllables.js?v=6d91f8fd03"></script>
-  <script src="js/data/pictures.js?v=6d91f8fd03"></script>
-  <script src="js/data/cases.js?v=6d91f8fd03"></script>
-  <script src="js/data/sentences.js?v=6d91f8fd03"></script>
-  <script src="js/data/exams.js?v=6d91f8fd03"></script>
-  <script src="js/data/verbs.js?v=6d91f8fd03"></script>
-  <script src="js/app.js?v=6d91f8fd03"></script>
+  <script src="vendor/xlsx.full.min.js?v=24274814af"></script>
+  <script src="vendor/hyph-de-1996.js?v=24274814af"></script>
+  <script src="js/data/01-people-body-food.js?v=24274814af"></script>
+  <script src="js/data/02-home-school-toys.js?v=24274814af"></script>
+  <script src="js/data/03-animals-nature.js?v=24274814af"></script>
+  <script src="js/data/04-city-traffic-travel-jobs.js?v=24274814af"></script>
+  <script src="js/data/05-leisure-sport-art-time.js?v=24274814af"></script>
+  <script src="js/data/06-tech-tools-money-work-language.js?v=24274814af"></script>
+  <script src="js/data/07-feelings-society-science-fantasy.js?v=24274814af"></script>
+  <script src="js/data/08-everyday-common.js?v=24274814af"></script>
+  <script src="js/data/09-extended-nouns.js?v=24274814af"></script>
+  <script src="js/data/10-grundschule.js?v=24274814af"></script>
+  <script src="js/data/levels.js?v=24274814af"></script>
+  <script src="js/data/plurals.js?v=24274814af"></script>
+  <script src="js/data/words.js?v=24274814af"></script>
+  <script src="js/data/examples.js?v=24274814af"></script>
+  <script src="js/data/ranks.js?v=24274814af"></script>
+  <script src="js/data/syllables.js?v=24274814af"></script>
+  <script src="js/data/pictures.js?v=24274814af"></script>
+  <script src="js/data/cases.js?v=24274814af"></script>
+  <script src="js/data/sentences.js?v=24274814af"></script>
+  <script src="js/data/opposites.js?v=24274814af"></script>
+  <script src="js/data/exams.js?v=24274814af"></script>
+  <script src="js/data/verbs.js?v=24274814af"></script>
+  <script src="js/app.js?v=24274814af"></script>
 </body>
 </html>

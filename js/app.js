@@ -104,7 +104,56 @@
     uniqueWords = Array.from(seen.values());
     const extendedCats = new Set(categories.filter((c) => c.extended).map((c) => c.name));
     gameWords = uniqueWords.filter((e) => !extendedCats.has(e.category));
+    computeLevels(extendedCats);
   }
+
+  // Learning levels (Klasse 1–2, 3–4, 5–6, Weiterführend) and theme worlds, from js/data/levels.js.
+  const LV = window.NOUN_LEVELS || { levels: [], themes: [] };
+  const LEVEL_KEY = "artikel.level";
+  const levelById = new Map(LV.levels.map((l) => [l.id, l]));
+  const themeById = new Map(LV.themes.map((t) => [t.id, t]));
+  const levelOfKey = new Map();   // "der Hund" -> "k12"
+  const themesOfKey = new Map();  // "der Hund" -> Set of theme ids
+  const levelOf = (e) => levelOfKey.get(keyOf(e));
+  const themesOf = (e) => themesOfKey.get(keyOf(e)) || new Set();
+  const levelLabel = (id) => { const l = levelById.get(id); return l ? `${l.icon} ${l.de}` : ""; };
+  // The chosen level, shared by the game and the word list. New players start at Klasse 1–2;
+  // players who already picked a game category keep the old view ("" = all levels) until they choose.
+  let nounLevel = store.get(LEVEL_KEY, store.get(SETTINGS_KEY, {}).category != null ? "" : "k12");
+  if (nounLevel && !levelById.has(nounLevel)) nounLevel = "";
+  const setNounLevel = (lv) => { nounLevel = lv; store.set(LEVEL_KEY, lv); };
+
+  function computeLevels(extendedCats) {
+    const k34 = new Set(`${LV.k34 || ""} ${LV.k34more || ""}`.trim().split(/\s+/));
+    const pinnedCats = new Set(categories.filter((c) => c.pinned).map((c) => c.name));
+    const themeOfCat = new Map();
+    LV.themes.forEach((t) => t.cats.forEach((c) => themeOfCat.set(c, t.id)));
+    const info = new Map(); // key -> { core, common, themes }
+    for (const e of allEntries) {
+      const k = keyOf(e);
+      if (!info.has(k)) info.set(k, { core: false, common: false, themes: new Set() });
+      const i = info.get(k);
+      if (pinnedCats.has(e.category)) i.core = true;
+      else if (!extendedCats.has(e.category)) i.common = true;
+      if (themeOfCat.has(e.category)) i.themes.add(themeOfCat.get(e.category));
+    }
+    const rank = window.WORD_RANK || {};
+    levelOfKey.clear();
+    themesOfKey.clear();
+    for (const [k, i] of info) {
+      const noun = k.slice(4);
+      const lv = k34.has(noun) ? "k34"
+        : i.core ? "k12"
+        : i.common && (rank[`n:${k}`] ?? Infinity) <= (LV.k56MaxRank || 5000) ? "k56"
+        : "plus";
+      levelOfKey.set(k, lv);
+      themesOfKey.set(k, i.themes.size ? i.themes : new Set(["allerlei"]));
+    }
+  }
+
+  // Unique words of a level, optionally of one theme.
+  const levelWords = (level, theme) =>
+    uniqueWords.filter((e) => levelOf(e) === level && (!theme || themesOf(e).has(theme)));
 
   // Plural ("Hunde") for a noun entry; "" = no plural, undefined = unknown.
   const PLURALS = window.NOUN_PLURALS || {};
@@ -344,8 +393,8 @@
   /* ------------------------------------------------------------------ */
 
   const progress = (() => {
-    const KEY = "artikel.progress";      // { "2026-10-04": { game: {n, c}, cases: {n, c}, sent: {n, c}, exam: {n, c}, ms, mistakes: {label: count} } }
-    const KINDS = ["game", "cases", "sent", "exam"]; // article game, cases practice, sentences, tests (older days lack "sent"/"exam")
+    const KEY = "artikel.progress";      // { "2026-10-04": { game: {n, c}, cases: {n, c}, sent: {n, c}, opp: {n, c}, exam: {n, c}, ms, mistakes: {label: count} } }
+    const KINDS = ["game", "cases", "sent", "opp", "exam"]; // article game, cases practice, sentences, opposites, tests (older days lack the later ones)
     const PROFILE_KEY = "artikel.reportProfile";
     const KEEP_DAYS = 90;
     const MAX_GAP = 60 * 1000;           // gaps longer than a minute don't count as practice time
@@ -369,9 +418,9 @@
 
     const today = () => {
       const k = dayKey();
-      return data[k] || (data[k] = { game: { n: 0, c: 0 }, cases: { n: 0, c: 0 }, sent: { n: 0, c: 0 }, exam: { n: 0, c: 0 }, ms: 0, mistakes: {} });
+      return data[k] || (data[k] = { game: { n: 0, c: 0 }, cases: { n: 0, c: 0 }, sent: { n: 0, c: 0 }, opp: { n: 0, c: 0 }, exam: { n: 0, c: 0 }, ms: 0, mistakes: {} });
     };
-    // Called for every answer in the article game ("game"), the cases practice ("cases") and the sentences ("sent").
+    // Called for every answer in the article game ("game"), the cases practice ("cases"), the sentences ("sent") and the opposites ("opp").
     function record(kind, ok, mistake) {
       const d = today();
       if (!d[kind]) d[kind] = { n: 0, c: 0 };
@@ -403,7 +452,7 @@
 
     function summarize(days) {
       const keys = Array.from({ length: days }, (_, i) => dayKey(daysBack(i)));
-      const s = { days: 0, n: 0, c: 0, ms: 0, game: { n: 0, c: 0 }, cases: { n: 0, c: 0 }, sent: { n: 0, c: 0 }, exam: { n: 0, c: 0 }, mistakes: {}, perDay: [] };
+      const s = { days: 0, n: 0, c: 0, ms: 0, game: { n: 0, c: 0 }, cases: { n: 0, c: 0 }, sent: { n: 0, c: 0 }, opp: { n: 0, c: 0 }, exam: { n: 0, c: 0 }, mistakes: {}, perDay: [] };
       for (const k of keys) {
         const d = data[k];
         const n = dayN(d);
@@ -457,6 +506,7 @@
         if (s.game.n) L.push(`  • Artikel-Spiel · article game: ${s.game.n} Wörter, ${pctOf(s.game.c, s.game.n)} % richtig`);
         if (s.cases.n) L.push(`  • Fälle · cases: ${s.cases.n} Sätze, ${pctOf(s.cases.c, s.cases.n)} % richtig`);
         if (s.sent.n) L.push(`  • Lückensätze · sentences: ${s.sent.n} Sätze, ${pctOf(s.sent.c, s.sent.n)} % richtig`);
+        if (s.opp.n) L.push(`  • Gegensätze · opposites: ${s.opp.n} Wörter, ${pctOf(s.opp.c, s.opp.n)} % richtig`);
         if (s.exam.n) L.push(`  • Proben · tests: ${s.exam.n} Aufgaben, ${pctOf(s.exam.c, s.exam.n)} % richtig`);
         const since = daysBack(days - 1).setHours(0, 0, 0, 0);
         const tests = store.get(EXAM_HISTORY_KEY, []).filter((h) => h.d >= since);
@@ -493,7 +543,7 @@
         const out = [];
         for (let i = 0; i < 14; i++) {
           const k = dayKey(daysBack(i)), d = data[k];
-          if (d && sig(d) !== cfg.synced[k]) out.push({ date: k, game: d.game, cases: d.cases, sent: kindOf(d, "sent"), exam: kindOf(d, "exam"), ms: d.ms, mistakes: d.mistakes });
+          if (d && sig(d) !== cfg.synced[k]) out.push({ date: k, game: d.game, cases: d.cases, sent: kindOf(d, "sent"), opp: kindOf(d, "opp"), exam: kindOf(d, "exam"), ms: d.ms, mistakes: d.mistakes });
         }
         return out;
       }
@@ -585,12 +635,12 @@
         ${card(wp == null ? "–" : wp + " %", "7 Tage richtig · correct", cls(wp))}
         ${card("🔥 " + streakDays(), "Tage in Folge · days in a row")}
       </div>`;
-      el.days.innerHTML = `<tr><th>Tag · day</th><th>Geübt · practised</th><th>Richtig · correct</th><th>Spiel · game</th><th>Fälle · cases</th><th>Sätze · sentences</th><th>Proben · tests</th><th>Minuten</th></tr>` +
+      el.days.innerHTML = `<tr><th>Tag · day</th><th>Geübt · practised</th><th>Richtig · correct</th><th>Spiel · game</th><th>Fälle · cases</th><th>Sätze · sentences</th><th>Gegensätze · opposites</th><th>Proben · tests</th><th>Minuten</th></tr>` +
         summarize(14).perDay.map(({ k, d, n }) => {
-          if (!n) return `<tr class="muted"><td>${esc(fmtDate(k))}</td><td colspan="7">–</td></tr>`;
+          if (!n) return `<tr class="muted"><td>${esc(fmtDate(k))}</td><td colspan="8">–</td></tr>`;
           const c = dayC(d), p = pctOf(c, n);
           const part = (x) => (x.n ? `${x.n} · ${pctOf(x.c, x.n)} %` : "–");
-          return `<tr><td>${esc(fmtDate(k))}</td><td>${n}</td><td class="${cls(p)}">${p} %</td><td>${part(d.game)}</td><td>${part(d.cases)}</td><td>${part(kindOf(d, "sent"))}</td><td>${part(kindOf(d, "exam"))}</td><td>${minutes(d.ms)}</td></tr>`;
+          return `<tr><td>${esc(fmtDate(k))}</td><td>${n}</td><td class="${cls(p)}">${p} %</td><td>${part(d.game)}</td><td>${part(d.cases)}</td><td>${part(kindOf(d, "sent"))}</td><td>${part(kindOf(d, "opp"))}</td><td>${part(kindOf(d, "exam"))}</td><td>${minutes(d.ms)}</td></tr>`;
         }).join("");
       el.mistakes.innerHTML = week.top.length
         ? `<div class="contractions">${week.top.map(([m, c]) => `<span data-say="${esc(m.replace(/ \(.*\)$/, ""))}" class="sayable">${esc(m)} <b>${c}×</b></span>`).join("")}</div>`
@@ -638,6 +688,7 @@
     if (name === "cursive") renderCursive();
     if (name === "progress") progress.render();
     if (name === "sentences") sentences.show();
+    if (name === "opposites") opposites.show();
     if (name === "exam") exam.show();
   }
   $$(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
@@ -648,7 +699,7 @@
 
   const game = (() => {
     const el = {
-      category: $("#gameCategory"), seconds: $("#gameSeconds"), hint: $("#gameHint"),
+      level: $("#gameLevel"), category: $("#gameCategory"), seconds: $("#gameSeconds"), hint: $("#gameHint"),
       auto: $("#gameAuto"), mistakesOnly: $("#gameMistakes"), autoSpeak: $("#gameAutoSpeak"),
       card: $("#gameCard"), verdict: $("#gameVerdict"), cat: $("#gameCat"), article: $("#gameArticle"), word: $("#gameWord"),
       hintText: $("#gameHintText"), pic: $("#gamePic"), pics: $("#gamePics"), bar: $("#timerBar"), feedback: $("#gameFeedback"),
@@ -681,6 +732,7 @@
     el.autoSpeak.checked = settings.autoSpeak !== false;
 
     function saveSettings() {
+      setNounLevel(el.level.value);
       store.set(SETTINGS_KEY, { category: el.category.value, seconds: el.seconds.value, showEnglish: el.hint.checked, auto: el.auto.checked, pics: el.pics.checked, autoSpeak: el.autoSpeak.checked });
     }
     [el.seconds, el.hint, el.auto, el.pics, el.autoSpeak].forEach((x) => x.addEventListener("change", () => {
@@ -693,15 +745,30 @@
       el.pic.innerHTML = current && el.pics.checked ? picHtml(pictureOf(current), "pic") : "";
     }
 
+    function fillLevels() {
+      const prev = nounLevel;
+      el.level.innerHTML = `<option value="">🌈 Alle Stufen · All levels</option>` +
+        LV.levels.map((l) => `<option value="${l.id}">${l.icon} ${esc(l.de)} · ${esc(l.en)} (${levelWords(l.id).length})</option>`).join("");
+      el.level.value = levelById.has(prev) ? prev : "";
+    }
+
+    // Without a level: the 35 categories. With a level: that level's theme worlds ("t:<id>").
     function fillCategories() {
-      const prev = el.category.value;
-      el.category.innerHTML = `<option value="">🌈 Alle Kategorien · All (${gameWords.length})</option>` +
-        categories.map((c) => {
-          const n = allEntries.filter((e) => e.category === c.name).length;
-          return `<option value="${esc(c.name)}">${c.icon} ${esc(c.name)} (${n})</option>`;
-        }).join("");
-      const want = prev || wantedCategory;
-      if (want && categories.some((c) => c.name === want)) el.category.value = want;
+      fillLevels();
+      const prev = el.category.value || wantedCategory;
+      const lv = el.level.value;
+      if (lv) {
+        el.category.innerHTML = `<option value="">🌈 Alle Themen · All topics (${levelWords(lv).length})</option>` +
+          LV.themes.map((t) => [t, levelWords(lv, t.id).length]).filter(([, n]) => n)
+            .map(([t, n]) => `<option value="t:${t.id}">${t.icon} ${esc(t.de)} · ${esc(t.en)} (${n})</option>`).join("");
+      } else {
+        el.category.innerHTML = `<option value="">🌈 Alle Kategorien · All (${gameWords.length})</option>` +
+          categories.map((c) => {
+            const n = allEntries.filter((e) => e.category === c.name).length;
+            return `<option value="${esc(c.name)}">${c.icon} ${esc(c.name)} (${n})</option>`;
+          }).join("");
+      }
+      if (prev && [...el.category.options].some((o) => o.value === prev)) el.category.value = prev;
       wantedCategory = "";
     }
 
@@ -715,7 +782,9 @@
 
     function pool() {
       const cat = el.category.value;
-      let words = cat ? allEntries.filter((e) => e.category === cat) : gameWords;
+      const lv = el.level.value;
+      let words = lv ? levelWords(lv, cat.startsWith("t:") ? cat.slice(2) : "")
+        : cat ? allEntries.filter((e) => e.category === cat) : gameWords;
       if (el.mistakesOnly.checked) {
         const onlyMistakes = words.filter((w) => mistakes[keyOf(w)] > 0);
         if (onlyMistakes.length) return onlyMistakes;
@@ -776,7 +845,10 @@
       current = pick(words);
       answered = false;
       el.card.className = "game-card card";
-      el.cat.textContent = `${iconOf(current.category)} ${current.category}`;
+      const theme = el.category.value.startsWith("t:") ? themeById.get(el.category.value.slice(2)) : null;
+      el.cat.textContent = el.level.value
+        ? `${levelLabel(el.level.value)} · ${theme ? `${theme.icon} ${theme.de}` : `${iconOf(current.category)} ${current.category}`}`
+        : `${iconOf(current.category)} ${current.category}`;
       el.article.textContent = "?";
       el.article.className = "game-article";
       el.word.innerHTML = sylHtml(current.noun);
@@ -879,8 +951,12 @@
     }
     const togglePause = () => (paused ? resume() : pause());
 
-    function startWith(category) {
+    function startWith(category, level = "") {
+      setNounLevel(level);
+      el.category.value = "";
+      fillCategories();
       el.category.value = category || "";
+      saveSettings();
       showTab("game");
       next();
     }
@@ -903,6 +979,14 @@
     });
     el.word.addEventListener("click", sayCurrent);
     el.category.addEventListener("change", () => { saveSettings(); if (running) next(); });
+    el.level.addEventListener("change", () => {
+      setNounLevel(el.level.value);
+      el.category.value = "";
+      fillCategories();
+      saveSettings();
+      browse.refresh();
+      if (running) next();
+    });
     el.mistakesOnly.addEventListener("change", () => { if (running) next(); });
 
     document.addEventListener("keydown", (ev) => {
@@ -917,7 +1001,17 @@
     });
 
     updateScore();
-    return { fillCategories, pause, startWith };
+    // The word list changed the level.
+    function setLevel(lv) {
+      if (el.level.value === lv) return;
+      setNounLevel(lv);
+      el.category.value = "";
+      fillCategories();
+      saveSettings();
+      if (running) next();
+    }
+
+    return { fillCategories, pause, startWith, setLevel };
   })();
 
   /* ------------------------------------------------------------------ */
@@ -929,19 +1023,19 @@
       search: $("#browseSearch"), cats: $("#browseCategories"), list: $("#browseList"),
       title: $("#browseTitle"), count: $("#browseCount"), words: $("#browseWords"),
       back: $("#browseBack"), practice: $("#browsePractice"),
+      levels: $("#levelFilter"), levelHint: $("#levelHint"),
     };
-    let currentCat = null;
+    let currentCat = null;   // a category name, or "t:<theme>" / "t:*" (whole level) when a level is chosen
     let articleFilter = "";
 
-    function renderCategories() {
-      el.cats.innerHTML = categories.map((c) => {
-        const words = allEntries.filter((e) => e.category === c.name);
-        const n = { der: 0, die: 0, das: 0 };
-        words.forEach((w) => n[w.article]++);
-        const total = words.length || 1;
-        return `<button class="cat-card" data-cat="${esc(c.name)}">
-          <div class="cat-icon">${c.icon}</div>
-          <div class="cat-name">${esc(c.name)}</div>
+    function catCard(key, icon, name, en, words) {
+      const n = { der: 0, die: 0, das: 0 };
+      words.forEach((w) => n[w.article]++);
+      const total = words.length || 1;
+      return `<button class="cat-card" data-cat="${esc(key)}">
+          <div class="cat-icon">${icon}</div>
+          <div class="cat-name">${esc(name)}</div>
+          ${en ? `<div class="cat-en">${esc(en)}</div>` : ""}
           <div class="cat-count">${words.length} Wörter · words</div>
           <div class="cat-bar" title="der ${n.der} · die ${n.die} · das ${n.das}">
             <i style="width:${n.der / total * 100}%;background:var(--der)"></i>
@@ -949,7 +1043,29 @@
             <i style="width:${n.das / total * 100}%;background:var(--das)"></i>
           </div>
         </button>`;
-      }).join("");
+    }
+
+    function renderLevels() {
+      el.levels.innerHTML = LV.levels.map((l) =>
+        `<button class="chip${nounLevel === l.id ? " active" : ""}" data-level="${l.id}" title="${esc(l.en)}">${l.icon} ${esc(l.de)} <small>${levelWords(l.id).length}</small></button>`).join("") +
+        `<button class="chip${nounLevel ? "" : " active"}" data-level="">🌈 Alle Kategorien <small>all</small></button>`;
+      const l = levelById.get(nounLevel);
+      el.levelHint.innerHTML = l
+        ? `${esc(l.hint || "")}<br><small>${esc(l.hintEn || "")}</small>`
+        : "Alle Wörter in 35 Kategorien. <br><small>All words in 35 categories.</small>";
+    }
+
+    function renderCategories() {
+      renderLevels();
+      if (nounLevel) {
+        const all = levelWords(nounLevel);
+        el.cats.innerHTML = catCard("t:*", "⭐", "Alle Wörter der Stufe", "All words of this level", all) +
+          LV.themes.map((t) => [t, levelWords(nounLevel, t.id)]).filter(([, w]) => w.length)
+            .map(([t, w]) => catCard(`t:${t.id}`, t.icon, t.de, t.en, w)).join("");
+        return;
+      }
+      el.cats.innerHTML = categories.map((c) =>
+        catCard(c.name, c.icon, c.name, "", allEntries.filter((e) => e.category === c.name))).join("");
     }
 
     function wordCard(e, showCat) {
@@ -960,7 +1076,7 @@
         <div class="w-main"><span class="w-art c-${e.article}">${e.article}</span> ${sylHtml(e.noun)}${e.custom ? '<span class="badge">neu</span>' : ""}</div>
         ${e.english ? `<div class="w-en">${esc(e.english)}</div>` : ""}
         ${pluralText(e) ? `<div class="w-pl">Pl.: ${pluralOf(e) ? "die " + sylHtml(pluralOf(e)) : esc(pluralText(e))}</div>` : ""}
-        ${showCat ? `<div class="w-cat">${iconOf(e.category)} ${esc(e.category)}</div>` : ""}
+        ${showCat ? `<div class="w-cat">${iconOf(e.category)} ${esc(e.category)}${levelOf(e) ? ` · ${esc(levelLabel(levelOf(e)))}` : ""}</div>` : ""}
       </div>`;
     }
 
@@ -968,19 +1084,25 @@
       const raw = el.search.value.trim();
       const q = raw.toLowerCase();
       if (!q && !currentCat && !articleFilter) {
-        el.cats.hidden = false;
+        el.cats.hidden = el.levels.hidden = el.levelHint.hidden = false;
         el.list.hidden = true;
         return;
       }
-      el.cats.hidden = true;
+      el.cats.hidden = el.levels.hidden = el.levelHint.hidden = true;
       el.list.hidden = false;
 
-      let words = currentCat ? allEntries.filter((e) => e.category === currentCat) : uniqueWords;
+      const theme = currentCat && currentCat.startsWith("t:") ? currentCat.slice(2) : null;
+      let words = theme ? levelWords(nounLevel, theme === "*" ? "" : theme)
+        : currentCat ? allEntries.filter((e) => e.category === currentCat) : uniqueWords;
       if (q) words = words.filter((e) => e.noun.toLowerCase().includes(q) || (e.english || "").toLowerCase().includes(q));
       if (articleFilter) words = words.filter((e) => e.article === articleFilter);
 
       const parts = [];
-      if (currentCat) parts.push(`${iconOf(currentCat)} ${currentCat}`);
+      if (theme) {
+        const t = themeById.get(theme);
+        parts.push(levelLabel(nounLevel));
+        if (t) parts.push(`${t.icon} ${t.de}`);
+      } else if (currentCat) parts.push(`${iconOf(currentCat)} ${currentCat}`);
       if (q) parts.push(`🔎 „${raw}“`);
       if (!parts.length) parts.push("Alle Wörter · All words");
       if (articleFilter) parts.push(articleFilter);
@@ -1013,7 +1135,19 @@
       const w = ev.target.closest(".word");
       if (w) speak(w.dataset.say, w);
     });
-    el.practice.addEventListener("click", () => game.startWith(currentCat));
+    el.practice.addEventListener("click", () => {
+      if (currentCat && currentCat.startsWith("t:")) game.startWith(currentCat === "t:*" ? "" : currentCat, nounLevel);
+      else game.startWith(currentCat);
+    });
+    el.levels.addEventListener("click", (ev) => {
+      const chip = ev.target.closest(".chip");
+      if (!chip) return;
+      game.setLevel(chip.dataset.level);
+      setNounLevel(chip.dataset.level);
+      currentCat = null;
+      renderCategories();
+      render();
+    });
     $$("#articleFilter .chip").forEach((chip) => chip.addEventListener("click", () => {
       articleFilter = chip.dataset.art;
       $$("#articleFilter .chip").forEach((c) => c.classList.toggle("active", c === chip));
@@ -1959,6 +2093,292 @@
     });
 
     return { show: () => { if (!q) newQuestion(); } };
+  })();
+
+  /* ------------------------------------------------------------------ */
+  /* Gegensätze · Opposites: list, choose, type, match pairs             */
+  /* ------------------------------------------------------------------ */
+
+  const opposites = (() => {
+    const KEY = "artikel.opposites"; // { mode, level, group, english, speak }
+    const GROUPS = [];               // { id, icon, de, en }
+    const PAIRS = [];                // { g, a, b, ea, eb, pa, pb, adv }
+    for (const raw of (window.OPPOSITE_DATA || "").split("\n")) {
+      const line = raw.trim();
+      if (!line || line.startsWith("//")) continue;
+      if (line.startsWith("##")) {
+        const [id, icon, de, en] = line.slice(2).split("|").map((x) => x.trim());
+        GROUPS.push({ id, icon, de, en });
+        continue;
+      }
+      const adv = line.startsWith("+");
+      const [a, b, ea = "", eb = "", pa = "", pb = ""] = line.replace(/^\+/, "").split("|").map((x) => x.trim());
+      if (a && b && GROUPS.length) PAIRS.push({ g: GROUPS[GROUPS.length - 1].id, a, b, ea, eb, pa, pb, adv });
+    }
+    // Every word with all its opposites (both directions, across all groups).
+    const OPP = new Map();
+    const addOpp = (x, y) => { if (!OPP.has(x)) OPP.set(x, new Set()); OPP.get(x).add(y); };
+    // Word kind, so that wrong options look alike: n noun, v verb, a everything else.
+    const KIND = new Map();
+    for (const p of PAIRS) {
+      addOpp(p.a, p.b); addOpp(p.b, p.a);
+      for (const w of [p.a, p.b]) KIND.set(w, /^(der|die|das) /.test(w) ? "n" : p.g === "verb" ? "v" : "a");
+    }
+    const kindOf = (w) => KIND.get(w);
+    const bare = (w) => w.replace(/^(der|die|das|sich) /, "");
+    const norm = (w) => w.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!]$/, "");
+
+    const el = {
+      modes: $$("#opModes .chip"), level: $("#opLevel"), english: $("#opEnglish"), speakOn: $("#opSpeak"), groups: $("#opGroups"),
+      listView: $("#opListView"), list: $("#opList"), count: $("#opCount"), play: $("#opPlay"),
+      card: $("#opCard"), badge: $("#opBadge"), question: $("#opQuestion"), hint: $("#opHint"), feedback: $("#opFeedback"),
+      answers: $("#opAnswers"), typeForm: $("#opTypeForm"), input: $("#opInput"), match: $("#opMatch"), next: $("#opNext"), say: $("#opSay"),
+      correct: $("#opCorrect"), wrong: $("#opWrong"), streak: $("#opStreak"), pct: $("#opPct"),
+    };
+    const settings = store.get(KEY, {});
+    let mode = ["list", "choose", "type", "match"].includes(settings.mode) ? settings.mode : "list";
+    let group = GROUPS.some((g) => g.id === settings.group) ? settings.group : "";
+    if (settings.level === "all") el.level.value = "all";
+    el.english.checked = settings.english !== false;
+    el.speakOn.checked = settings.speak !== false;
+    const save = () => store.set(KEY, { mode, group, level: el.level.value, english: el.english.checked, speak: el.speakOn.checked });
+
+    const stats = { correct: 0, wrong: 0, streak: 0 };
+    let deck = [];
+    let q = null;        // choose / type: { p, from, to, en, toEn, pic, answered }
+    let round = null;    // match: { pairs: [{ p, left, right }], done: Set, pick: index | null }
+    const again = [];    // pairs answered wrong, asked again a little later
+
+    const rand = (a) => a[Math.floor(Math.random() * a.length)];
+    const shuffle = (a) => {
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      return a;
+    };
+    const groupOf = (id) => GROUPS.find((g) => g.id === id);
+    function pool() {
+      const all = el.level.value === "all";
+      const seen = new Set();
+      return PAIRS.filter((p) => {
+        if ((group && p.g !== group) || (p.adv && !all)) return false;
+        const k = [p.a, p.b].sort().join("|"); // the same pair in two groups shows once
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    }
+    const pic = (x) => (x ? `<span class="op-pic">${x}</span>` : "");
+
+    // ---------- list ----------
+    function renderList() {
+      const list = pool();
+      el.count.textContent = `· ${list.length} Paare · pairs`;
+      el.list.innerHTML = list.map((p, i) => `<div class="word op-pair" data-i="${i}">
+          <div class="op-side">${pic(p.pa)}<b>${esc(p.a)}</b>${el.english.checked ? `<small class="muted">${esc(p.ea)}</small>` : ""}</div>
+          <span class="op-arrow">↔</span>
+          <div class="op-side">${pic(p.pb)}<b>${esc(p.b)}</b>${el.english.checked ? `<small class="muted">${esc(p.eb)}</small>` : ""}</div>
+        </div>`).join("");
+      el.list.onclick = (ev) => {
+        const c = ev.target.closest(".op-pair");
+        if (c) { const p = list[+c.dataset.i]; speak(`${p.a} – ${p.b}`, c, { sentence: true }); }
+      };
+    }
+
+    // ---------- choose / type ----------
+    function nextPair() {
+      if (again.length && Math.random() < 0.35) return again.shift();
+      if (!deck.length) deck = shuffle(pool().slice());
+      return deck.pop();
+    }
+    function record(ok, p, from) {
+      if (ok) { stats.correct++; stats.streak++; } else { stats.wrong++; stats.streak = 0; }
+      const to = from === p.a ? p.b : p.a;
+      progress.record("opp", ok, ok ? null : `${from} ↔ ${to}`);
+      if (!ok && again.length < 10 && !again.includes(p)) again.push(p);
+      el.correct.textContent = stats.correct; el.wrong.textContent = stats.wrong; el.streak.textContent = stats.streak;
+      showPct(el.pct, stats.correct, stats.wrong);
+    }
+    function newQuestion() {
+      progress.touch();
+      el.card.className = "card game-card op-card";
+      el.feedback.style.color = "";
+      el.answers.hidden = mode !== "choose";
+      el.typeForm.hidden = mode !== "type";
+      el.match.hidden = mode !== "match";
+      el.next.blur();
+      if (mode === "match") { newRound(); return; }
+      const p = nextPair();
+      if (!p) return;
+      const flip = Math.random() < 0.5;
+      q = { p, from: flip ? p.b : p.a, to: flip ? p.a : p.b, en: flip ? p.eb : p.ea, toEn: flip ? p.ea : p.eb, pic: flip ? p.pb : p.pa, toPic: flip ? p.pa : p.pb, answered: false };
+      const g = groupOf(p.g);
+      el.badge.textContent = `${g.icon} ${g.de} · ${g.en}`;
+      el.question.innerHTML = `${pic(q.pic)}<span class="op-word sayable">${esc(q.from)}</span>`;
+      el.hint.textContent = el.english.checked && q.en ? `(${q.en})` : "";
+      el.feedback.textContent = "Was ist das Gegenteil? · What is the opposite?";
+      if (mode === "choose") {
+        const right = OPP.get(q.from);
+        const kind = kindOf(q.from);
+        const art = (w) => (w.match(/^(der|die|das) /) || [""])[0];
+        // Wrong options: words of the same kind that are not an opposite of the word (nouns with the same article first).
+        let cands = [...new Set(PAIRS.flatMap((x) => [x.a, x.b]))].filter((w) => w !== q.from && !right.has(w) && kindOf(w) === kind && !OPP.get(w).has(q.from));
+        const same = cands.filter((w) => kind !== "n" || art(w) === art(q.to));
+        if (same.length >= 3) cands = same;
+        const wrong = shuffle(cands).slice(0, 3);
+        el.answers.innerHTML = shuffle([q.to, ...wrong]).map((o, i) => `<button class="ans cq-ans" data-a="${esc(o)}">${esc(o)} <kbd>${i + 1}</kbd></button>`).join("");
+      } else {
+        el.input.value = "";
+        el.input.disabled = false;
+        el.input.className = "";
+        setTimeout(() => el.input.focus(), 0);
+      }
+      if (el.speakOn.checked) speak(q.from, el.question);
+    }
+    function finish(given) {
+      if (!q || q.answered) return;
+      q.answered = true;
+      const right = OPP.get(q.from);
+      let ok = right.has(given);
+      let note = "";
+      if (mode === "type") {
+        const g = norm(given);
+        const hit = [...right].find((w) => norm(w) === g || norm(bare(w)) === g);
+        ok = !!hit;
+        if (hit && norm(hit) !== g) note = `Mit Artikel · with article: <b>${esc(hit)}</b>`;
+        else if (hit && hit !== given.trim()) note = `Achte auf Groß- und Kleinschreibung · mind the capitals: <b>${esc(hit)}</b>`;
+        if (hit) q.to = hit;
+        el.input.disabled = true;
+        el.input.className = ok ? "ok" : "bad";
+      }
+      record(ok, q.p, q.from);
+      $$("#opAnswers .ans").forEach((b) => {
+        b.disabled = true;
+        if (b.dataset.a === q.to) b.classList.add("correct", "cq-right");
+        else if (b.dataset.a === given) b.classList.add("wrong");
+      });
+      el.card.classList.add(ok ? "sf-ok" : "sf-bad");
+      const others = [...right].filter((w) => w !== q.to);
+      el.question.innerHTML = `${pic(q.pic)}<span class="op-word">${esc(q.from)}</span> <span class="op-arrow">↔</span> ${pic(q.toPic)}<span class="op-word op-to">${esc(q.to)}</span>`;
+      el.hint.textContent = el.english.checked ? `${q.en} ↔ ${q.toEn}` : "";
+      el.feedback.innerHTML = (ok ? rand(["Super! · Great! 🎉", "Richtig! · Correct! ⭐", "Toll! · Well done! 👏"]) : `Leider falsch · Not quite – richtig: „${esc(q.to)}“`) +
+        (note ? `<br><small>${note}</small>` : "") + (others.length ? `<br><small class="muted">Auch richtig · also right: ${others.map(esc).join(", ")}</small>` : "");
+      el.feedback.style.color = ok ? "var(--das)" : "var(--die)";
+      if (el.speakOn.checked) speak(`${q.from} – ${q.to}`, el.question, { sentence: true });
+    }
+
+    // ---------- match pairs ----------
+    function newRound() {
+      // Five pairs, none of whose words is also an opposite of a word in another pair (alt – jung, alt – neu).
+      const list = [];
+      for (const p of shuffle(pool().slice())) {
+        if (list.length === 5) break;
+        if (list.some((x) => [x.a, x.b].some((w) => OPP.get(w).has(p.a) || OPP.get(w).has(p.b)))) continue;
+        list.push(p);
+      }
+      const pairs = list.map((p) => (Math.random() < 0.5 ? { p, left: p.a, right: p.b } : { p, left: p.b, right: p.a }));
+      round = { pairs, done: new Set(), pick: null, rightOrder: shuffle(pairs.map((_, i) => i)), missed: new Set() };
+      el.badge.textContent = group ? `${groupOf(group).icon} ${groupOf(group).de} · ${groupOf(group).en}` : "↔️ Alle Gruppen · all groups";
+      el.question.innerHTML = "";
+      el.hint.textContent = "";
+      el.feedback.textContent = "Tippe ein Wort links und dann sein Gegenteil rechts. · Tap a word on the left, then its opposite on the right.";
+      renderMatch();
+    }
+    function renderMatch() {
+      const btn = (i, side) => {
+        const x = round.pairs[i], w = side === "l" ? x.left : x.right;
+        const done = round.done.has(i), picked = side === "l" && round.pick === i;
+        const en = el.english.checked ? `<small>${esc(w === x.p.a ? x.p.ea : x.p.eb)}</small>` : "";
+        return `<button type="button" class="op-m${done ? " done" : ""}${picked ? " picked" : ""}" data-side="${side}" data-i="${i}" ${done ? "disabled" : ""}>${esc(w)}${en}</button>`;
+      };
+      el.match.innerHTML = `<div class="op-col">${round.pairs.map((_, i) => btn(i, "l")).join("")}</div>
+        <div class="op-col">${round.rightOrder.map((i) => btn(i, "r")).join("")}</div>`;
+    }
+    el.match.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".op-m");
+      if (!b || !round || b.disabled) return;
+      const i = +b.dataset.i;
+      if (b.dataset.side === "l") {
+        round.pick = round.pick === i ? null : i;
+        speak(round.pairs[i].left, b);
+        renderMatch();
+        return;
+      }
+      if (round.pick == null) { el.feedback.textContent = "Erst ein Wort links antippen. · First tap a word on the left."; return; }
+      const x = round.pairs[round.pick];
+      if (i === round.pick) {
+        round.done.add(round.pick);
+        if (!round.missed.has(round.pick)) record(true, x.p, x.left);
+        round.pick = null;
+        if (el.speakOn.checked) speak(`${x.left} – ${x.right}`, null, { sentence: true });
+        renderMatch();
+        if (round.done.size === round.pairs.length) {
+          el.feedback.textContent = round.missed.size ? `Geschafft! · Done! (${round.missed.size} Fehler · mistakes) – Weiter ⏎` : "Alle richtig! · All correct! 🎉 – Weiter ⏎";
+          el.feedback.style.color = "var(--das)";
+          el.card.classList.add("sf-ok");
+        } else { el.feedback.textContent = rand(["Richtig! ⭐", "Super! 🎉", "Genau! 👏"]); el.feedback.style.color = "var(--das)"; }
+      } else {
+        if (!round.missed.has(round.pick)) { round.missed.add(round.pick); record(false, x.p, x.left); }
+        el.feedback.textContent = `„${round.pairs[i].right}“ ist nicht das Gegenteil von „${x.left}“. · Try again.`;
+        el.feedback.style.color = "var(--die)";
+        b.classList.add("shake");
+        setTimeout(() => b.classList.remove("shake"), 400);
+      }
+    });
+
+    // ---------- settings ----------
+    function renderGroups() {
+      const chip = (id, label) => `<button class="chip${group === id ? " active" : ""}" data-group="${id}">${label}</button>`;
+      el.groups.innerHTML = chip("", "↔️ Alle <small>all</small>") + GROUPS.map((g) => chip(g.id, `${g.icon} ${esc(g.de)} <small>${esc(g.en)}</small>`)).join("");
+    }
+    function apply() {
+      save();
+      el.modes.forEach((c) => c.classList.toggle("active", c.dataset.mode === mode));
+      el.listView.hidden = mode !== "list";
+      el.play.hidden = mode === "list";
+      deck = []; again.length = 0; q = null; round = null;
+      if (mode === "list") renderList(); else newQuestion();
+    }
+    el.modes.forEach((c) => c.addEventListener("click", () => { mode = c.dataset.mode; apply(); }));
+    el.groups.addEventListener("click", (ev) => {
+      const c = ev.target.closest(".chip");
+      if (!c) return;
+      group = c.dataset.group;
+      renderGroups();
+      apply();
+    });
+    el.level.addEventListener("change", apply);
+    el.speakOn.addEventListener("change", save);
+    el.english.addEventListener("change", () => {
+      save();
+      if (mode === "list") renderList();
+      else if (mode === "match" && round) renderMatch();
+      else if (q && !q.answered) el.hint.textContent = el.english.checked && q.en ? `(${q.en})` : "";
+    });
+    el.answers.addEventListener("click", (ev) => { const b = ev.target.closest(".ans"); if (b) finish(b.dataset.a); });
+    el.typeForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (q && q.answered) { newQuestion(); return; }
+      if (el.input.value.trim()) finish(el.input.value);
+    });
+    el.question.addEventListener("click", (ev) => { if (q && ev.target.closest(".op-word")) speak(ev.target.closest(".op-word").textContent, ev.target.closest(".op-word")); });
+    el.next.addEventListener("click", newQuestion);
+    el.say.addEventListener("click", () => {
+      if (mode === "match" && round) { speak(round.pairs.map((x) => x.left).join(", "), el.say, { sentence: true }); return; }
+      if (q) speak(q.answered ? `${q.from} – ${q.to}` : q.from, el.say, { sentence: !!q.answered });
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (!$("#tab-opposites").classList.contains("active") || mode === "list" || ev.target.matches(TEXT_INPUT)) return;
+      if (ev.key === "Enter") {
+        if (mode === "match" ? round && round.done.size === round.pairs.length : q && q.answered) { newQuestion(); ev.preventDefault(); }
+        return;
+      }
+      const btns = $$("#opAnswers .ans");
+      const i = Number(ev.key) - 1;
+      if (mode === "choose" && q && !q.answered && i >= 0 && i < btns.length) { finish(btns[i].dataset.a); ev.preventDefault(); }
+    });
+
+    renderGroups();
+    let shown = false;
+    return { show: () => { if (!shown) { shown = true; apply(); } } };
   })();
 
   /* ------------------------------------------------------------------ */
