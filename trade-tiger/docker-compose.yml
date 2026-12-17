@@ -1,0 +1,16 @@
+# PostgreSQL for Trade Tiger:  docker compose up -d
+# then in .env:  DATABASE_URL=postgresql+psycopg://tiger:tiger@localhost:5432/tradetiger
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tiger
+      POSTGRES_PASSWORD: tiger
+      POSTGRES_DB: tradetiger
+    ports:
+      - "5432:5432"
+    volumes:
+      - tradetiger-pg:/var/lib/postgresql/data
+volumes:
+  tradetiger-pg:
